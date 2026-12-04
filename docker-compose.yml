@@ -1,0 +1,14 @@
+services:
+  btz-parse:
+    build: .
+    image: ghcr.io/mozart0008/btz-parse:latest
+    container_name: btz-parse
+    ports:
+      - "8000:8000"
+    environment:
+      API_TOKEN: ${API_TOKEN:-}
+      DOUYIN_UIFID: ${DOUYIN_UIFID:-}
+      UPSTREAM_URL: ${UPSTREAM_URL:-}
+      UPSTREAM_TOKEN: ${UPSTREAM_TOKEN:-}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-20}
+    restart: unless-stopped
