@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: btz-parse
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: UPSTREAM_URL
+        sync: false
+      - key: UPSTREAM_TOKEN
+        sync: false
+      - key: API_TOKEN
+        generateValue: true
+      - key: HTTP_TIMEOUT
+        value: "20"
