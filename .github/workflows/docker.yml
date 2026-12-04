@@ -5,6 +5,15 @@ on:
     branches: [ main ]
     paths-ignore: [ '**.md' ]
   workflow_dispatch:
+    inputs:
+      image_name:
+        description: '镜像名后缀（留空=仓库名；填 probe 可推探针包）'
+        required: false
+        default: ''
+      tag:
+        description: '额外标签（默认 latest + commit sha）'
+        required: false
+        default: 'latest'
 
 permissions:
   contents: read
@@ -29,9 +38,16 @@ jobs:
       - name: 计算镜像标签
         id: meta
         run: |
-          IMG="ghcr.io/${GITHUB_REPOSITORY,,}"
+          NAME="${GITHUB_REPOSITORY#*/}"
+          SUFFIX="${{ github.event.inputs.image_name }}"
+          if [ -n "$SUFFIX" ]; then NAME="${NAME}-${SUFFIX}"; fi
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          IMG="ghcr.io/${OWNER}/${NAME,,}"
+          EXTRA="${{ github.event.inputs.tag }}"
+          if [ -z "$EXTRA" ]; then EXTRA="latest"; fi
           echo "image=$IMG" >> $GITHUB_OUTPUT
-          echo "tag=$IMG:latest" >> $GITHUB_OUTPUT
+          echo "tag=$IMG:$EXTRA" >> $GITHUB_OUTPUT
+          echo "resolved image = $IMG:$EXTRA"
 
       - name: 构建并推送
         uses: docker/build-push-action@v6
