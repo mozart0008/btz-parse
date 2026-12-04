@@ -88,13 +88,31 @@ fly secrets set UPSTREAM_URL=... UPSTREAM_TOKEN=...
 fly deploy
 ```
 
-### GHCR 镜像
+### GHCR 镜像（公开，可匿名拉取）
 
-推送到 `main` 后，Actions 会自动构建并推送 `ghcr.io/<owner>/btz-parse:latest`：
+推送到 `main` 后，Actions 会自动构建并推送 `ghcr.io/mozart0008/btz-parse:latest`。**无需登录、无需 PAT，直接 pull**：
 
 ```bash
-docker run -d -p 8000:8000 ghcr.io/<owner>/btz-parse:latest
+docker pull ghcr.io/mozart0008/btz-parse:latest
+
+docker run -d --name btz-parse -p 8000:8000 \
+  -e DOUYIN_UIFID=<你的UIFID> \
+  ghcr.io/mozart0008/btz-parse:latest
+
+# 校验匿名可用（不传任何凭证）
+curl -s http://127.0.0.1:8000/health
 ```
+
+也支持指定 commit 标签回滚：
+
+```bash
+docker pull ghcr.io/mozart0008/btz-parse:5c1e67b
+```
+
+> **重要机制（踩过的坑）**：GHCR 的容器包可见性**在包创建那一刻从仓库继承**，之后改仓库可见性不会回溯。
+> 本包最初在 private 仓库下创建，仓库转 public 后仍匿名 401；必须**删包后重新推送**才会变成公开。
+> 如果你 fork 本仓库自己发布镜像：先把仓库设为 public，再触发第一次 Actions 构建，包才会默认公开。
+> 另外 `PATCH /user/packages/container/<name>` 在仓库关联型容器包上恒返回 404，别在这上面耗时间。
 
 ## 自测
 

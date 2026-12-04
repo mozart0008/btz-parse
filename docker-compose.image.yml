@@ -1,0 +1,16 @@
+# 只用公开镜像，不在本地构建（适合服务器 / NAS / 群晖）
+#   docker compose -f docker-compose.image.yml up -d
+services:
+  btz-parse:
+    image: ghcr.io/mozart0008/btz-parse:latest
+    container_name: btz-parse
+    pull_policy: always
+    ports:
+      - "8000:8000"
+    environment:
+      API_TOKEN: ${API_TOKEN:-}
+      DOUYIN_UIFID: ${DOUYIN_UIFID:-}
+      UPSTREAM_URL: ${UPSTREAM_URL:-}
+      UPSTREAM_TOKEN: ${UPSTREAM_TOKEN:-}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-20}
+    restart: unless-stopped

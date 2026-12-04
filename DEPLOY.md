@@ -2,15 +2,41 @@
 
 目标：拿到形如 `https://xxxx.onrender.com` 的地址，然后跑一条命令出包。
 
+> 仓库已转为 **public**，镜像 `ghcr.io/mozart0008/btz-parse:latest` **匿名可拉**，下面的部署不再需要任何 GitHub 授权或 registry 凭证。
+
+---
+
+## 方案零：本机 / VPS 直接跑公开镜像（30 秒）
+
+```bash
+docker pull ghcr.io/mozart0008/btz-parse:latest
+docker run -d --name btz-parse -p 8000:8000 \
+  -e DOUYIN_UIFID=<你的UIFID> \
+  --restart unless-stopped \
+  ghcr.io/mozart0008/btz-parse:latest
+
+curl -s http://127.0.0.1:8000/health
+```
+
+匿名拉取自查（不传任何凭证，应返回 200）：
+
+```bash
+TOK=$(curl -s "https://ghcr.io/token?scope=repository:mozart0008/btz-parse:pull&service=ghcr.io" | python -c "import json,sys;print(json.load(sys.stdin)['token'])")
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOK" \
+  -H 'Accept: application/vnd.oci.image.index.v1+json' \
+  https://ghcr.io/v2/mozart0008/btz-parse/manifests/latest
+```
+
 ---
 
 ## 方案一：Render（免费档，最省事）
 
 1. 打开 https://dashboard.render.com/ → 右上 `New` → `Web Service`
-2. 选 `Build and deploy from a Git repository` → 连接 GitHub → 选 `mozart0008/btz-parse`
-   - 仓库是 private，第一次需要点 `Configure account` 授权 Render 读这一个仓库
+2. 二选一：
+   - **推荐：`Deploy an existing image`** → 填 `ghcr.io/mozart0008/btz-parse:latest`（公开镜像，Render 无需任何凭证）
+   - 或 `Build and deploy from a Git repository` → 选 `mozart0008/btz-parse`（仓库已 public，无需授权）
 3. 表单只改这几项：
-   - **Runtime**：`Docker`（会自动识别 `Dockerfile`）
+   - **Runtime**：`Docker`（选仓库时自动识别 `Dockerfile`）
    - **Region**：`Singapore`
    - **Instance Type**：`Free`
 4. 加环境变量（`Environment` 页签）：
