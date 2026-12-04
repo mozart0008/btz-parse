@@ -6,6 +6,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 COPY extract.py server.py ./
+COPY vendor ./vendor
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s \

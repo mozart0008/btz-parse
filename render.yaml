@@ -11,6 +11,8 @@ services:
         sync: false
       - key: UPSTREAM_TOKEN
         sync: false
+      - key: DOUYIN_UIFID
+        sync: false
       - key: API_TOKEN
         generateValue: true
       - key: HTTP_TIMEOUT

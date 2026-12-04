@@ -18,9 +18,11 @@ import http.cookiejar
 import io
 import json
 import os
+import random
 import re
 import socket
 import ssl
+import string
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,6 +39,10 @@ UA_ANDROID = ("Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 "
 TIMEOUT = float(os.environ.get("HTTP_TIMEOUT", "20"))
 UPSTREAM_URL = os.environ.get("UPSTREAM_URL", "").strip()
 UPSTREAM_TOKEN = os.environ.get("UPSTREAM_TOKEN", "").strip()
+# 抖音公开接口现在的门槛：ttwid / UIFID / a_bogus / x-secsdk-web-signature。
+# 其中 UIFID 只能由真实浏览器会话签发 —— 从浏览器 cookie 里复制一个粘到环境变量，
+# 服务端就能自己算 a_bogus 与 web 签名，不再依赖任何付费上游。
+DOUYIN_UIFID = os.environ.get("DOUYIN_UIFID", "").strip()
 
 _CTX = ssl.create_default_context()
 _CTX.check_hostname = False
@@ -251,6 +257,83 @@ def douyin_web(url):
     }
 
 
+def douyin_signed(url):
+    """用 DOUYIN_UIFID + a_bogus + x-secsdk-web-signature 直连详情接口。
+
+    缺 UIFID 时直接跳过（抖音只对持票请求放行，403 文案：
+    "Blocked by ArgusSecurityPlugin Uifid Not Found"）。
+    """
+    if not DOUYIN_UIFID:
+        return None
+    vid = _vid_from(url)
+    if not vid:
+        return None
+    try:
+        from .vendor.abogus import ABogus
+        from .vendor import websign
+    except Exception:
+        try:
+            from vendor.abogus import ABogus  # 以脚本方式运行时
+            from vendor import websign
+        except Exception:
+            return None
+
+    ms = "".join(random.choices(string.ascii_letters + string.digits + "-_", k=107))
+    pairs = [
+        ("device_platform", "webapp"), ("aid", "6383"), ("channel", "channel_pc_web"),
+        ("aweme_id", vid), ("pc_client_type", "1"), ("version_code", "190500"),
+        ("version_name", "19.5.0"), ("cookie_enabled", "true"),
+        ("screen_width", "1920"), ("screen_height", "1080"),
+        ("browser_language", "zh-CN"), ("browser_platform", "Win32"),
+        ("browser_name", "Chrome"), ("browser_version", "131.0.0.0"),
+        ("browser_online", "true"), ("engine_name", "Blink"),
+        ("engine_version", "131.0.0.0"), ("os_name", "Windows"), ("os_version", "10"),
+        ("cpu_core_num", "8"), ("device_memory", "8"), ("platform", "PC"),
+        ("downlink", "10"), ("effective_type", "4g"), ("round_trip_time", "50"),
+        ("webid", "7500000000000000000"), ("msToken", ms),
+    ]
+    base = websign.encode_pairs(pairs)
+    ab = ABogus(UA_PC).get_value(base)
+    q, sig, extra = websign.sign(pairs + [("a_bogus", ab)], DOUYIN_UIFID)
+
+    hdr = {
+        "User-Agent": UA_PC,
+        "Referer": "https://www.douyin.com/video/%s" % vid,
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+    }
+    hdr.update(extra)
+    try:
+        status, _, body = http_get(
+            "https://www.douyin.com/aweme/v1/web/aweme/detail/?" + q, hdr, timeout=20)
+    except Exception:
+        return None
+    try:
+        d = json.loads(body)
+    except Exception:
+        return None
+    detail = d.get("aweme_detail") or {}
+    if not detail:
+        return None
+    video = detail.get("video") or {}
+    play = video.get("play_addr") or {}
+    urls = [u for u in (play.get("url_list") or []) if u]
+    cover = ((video.get("cover") or {}).get("url_list") or [""])
+    images = [((im.get("url_list") or [""])[0]) for im in (detail.get("images") or [])]
+    images = [x for x in images if x]
+    if not urls and not images:
+        return None
+    return {
+        "type": "images" if images and not urls else "video",
+        "video_url": urls[0] if urls else "",
+        "cover_url": cover[0] if cover else "",
+        "images": images,
+        "title": (detail.get("desc") or "").strip(),
+        "author": ((detail.get("author") or {}).get("nickname") or "").strip(),
+        "source": "douyin-signed",
+    }
+
+
 # ---------------------------------------------------------------- 哔哩哔哩
 
 def bilibili(url):
@@ -438,6 +521,7 @@ def upstream(url):
 CHAIN = [
     ("douyin-share", douyin_share),
     ("douyin-web", douyin_web),
+    ("douyin-signed", douyin_signed),
     ("bilibili", bilibili),
     ("upstream", upstream),
     ("og-meta", og_video),

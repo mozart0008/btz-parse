@@ -22,11 +22,25 @@
 
 1. `douyin-share` — iesdouyin 分享页 `_ROUTER_DATA`
 2. `douyin-web` — `aweme/v1/web/aweme/detail/`（自建 ttwid cookie）
-3. `bilibili` — 公开 `view` + `playurl`（**长期稳定，实测可用**）
-4. `upstream` — 转发到 `UPSTREAM_URL` 配置的上游并归一化
-5. `og-meta` — 任意页面 `og:video` / `twitter:player:stream` / `.mp4` 兜底
+3. `douyin-signed` — **本地算 `a_bogus` + `x-secsdk-web-signature` 直连**，需配 `DOUYIN_UIFID`
+4. `bilibili` — 公开 `view` + `playurl`（**长期稳定，实测可用**）
+5. `upstream` — 转发到 `UPSTREAM_URL` 配置的上游并归一化
+6. `og-meta` — 任意页面 `og:video` / `twitter:player:stream` / `.mp4` 兜底
 
-抖音在 2026 年全量加了 `a_bogus` + `ttwid` 风控，1、2 两条多数情况会落空，此时需要配 `UPSTREAM_URL` 指向任意可用的上游（付费或自建带签名的服务）。本项目的作用是**把上游变化隔离在服务端**：以后换上游只改环境变量，APK 不用重打。
+### 抖音为什么要 UIFID
+
+抖音 2026 年的公开接口同时校验四样东西：
+
+| 凭证 | 本项目能否自产 | 说明 |
+|---|---|---|
+| `ttwid` | ✅ | `ttwid.bytedance.com/ttwid/union/register/` 直接签发 |
+| `a_bogus` | ✅ | `vendor/abogus.py`，纯 Python，SM3 + RC4 自实现 |
+| `x-secsdk-web-signature` | ✅ | `vendor/websign.py`，`md5(uifid_ts_SALT_query)` |
+| `UIFID` | ❌ | 只能由真实浏览器会话签发 |
+
+缺 UIFID 时接口返回 `403 Blocked by ArgusSecurityPlugin Uifid Not Found`。
+
+**免费解法**：用 Chrome 打开 `https://www.douyin.com` 随便点开一个视频，F12 → Application → Cookies → `www.douyin.com`，复制 `UIFID_TEMP`（或 `UIFID`）的值，配成 `DOUYIN_UIFID`。服务端就能自己签名直连，不依赖任何付费上游。该值有效期较长，失效后换一个即可。
 
 ## 环境变量
 
@@ -36,6 +50,7 @@
 | `API_TOKEN` | 非空时，`/api/video/url` 与 `/parse` 需带 `token` header 或 `?token=` |
 | `UPSTREAM_URL` | 上游地址；含 `{url}` 时按模板替换，否则直接拼在末尾 |
 | `UPSTREAM_TOKEN` | 上游 token（同时以 `token` 与 `Authorization: Bearer` 发送） |
+| `DOUYIN_UIFID` | 抖音 `UIFID`/`UIFID_TEMP` cookie 值；配上后启用 `douyin-signed` 通道 |
 | `HTTP_TIMEOUT` | 单次请求超时秒数，默认 `20` |
 
 ## 部署
